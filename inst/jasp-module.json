@@ -1,0 +1,21 @@
+{
+  "protocol_version": 2,
+  "runner": "r-ng",
+  "runtime": "r-ng",
+  "name": "jaspSummaryStatisticsNg",
+  "package": "jaspSummaryStatisticsNg",
+  "version": "0.1.0",
+  "minJaspVersion": "0.96.0",
+  "analyses": [
+    "SummaryStatsTestStatistics",
+    "SummaryStatsTTestBayesianIndependentSamples",
+    "SummaryStatsTTestBayesianPairedSamples",
+    "SummaryStatsTTestBayesianOneSample",
+    "SummaryStatsCorrelationBayesianPairs",
+    "SummaryStatsRegressionLinearBayesian",
+    "SummaryStatsBinomialTestBayesian",
+    "SummaryStatsABTestBayesian",
+    "SummaryStatsBayesianZTest",
+    "SummaryStatsGeneralBayesianTests"
+  ]
+}

@@ -1,0 +1,48 @@
+Package: jaspSummaryStatisticsNg
+Type: Package
+Title: NEO JASP Summary Statistics Module (R NG SDK)
+Version: 0.1.0
+Authors@R: person("JASP", "Team", email = "info@jasp-stats.org", role = c("aut", "cre"))
+Description: Complete R Next-Generation port of jaspSummaryStatistics (Classical
+    test statistics, Bayesian t-tests, Bayesian correlation, Bayesian linear
+    regression, Bayesian binomial test, Bayesian A/B test, Bayesian Z-test, and
+    General Bayesian tests from sufficient statistics) with automatic
+    content-addressed step caching, CRAN BayesFactor/bstats/bayesplay/abtest/
+    SuppDists statistical parity, and interactive theme-free Vega-Lite v6 plots.
+License: GPL (>= 3)
+Encoding: UTF-8
+Imports:
+    abtest,
+    BAS,
+    BayesFactor,
+    bayesplay,
+    bstats,
+    grDevices,
+    jaspBayesNg,
+    jaspGraphsNg,
+    jaspNg,
+    jaspStatsNg,
+    stats,
+    SuppDists,
+    utils
+Suggests:
+    jsonlite,
+    testthat
+Config/testthat/edition: 3
+Collate:
+    'common.R'
+    'test_statistics.R'
+    'ttest_bayesian.R'
+    'correlation_bayesian.R'
+    'regression_linear_bayesian.R'
+    'binomial_bayesian.R'
+    'ab_test_bayesian.R'
+    'z_test_bayesian.R'
+    'general_bayesian_tests.R'
+    'zzz.R'
+Remotes:
+    AlexanderLyNL/bstats,
+    RensDofferhoff/jaspNg,
+    RensDofferhoff/jaspGraphsNg,
+    RensDofferhoff/jaspStatsNg,
+    RensDofferhoff/jaspBayesNg

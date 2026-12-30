@@ -1,0 +1,13 @@
+importFrom(jaspNg, "%jasp%")
+
+export(MODULE)
+export(SummaryStatsTestStatistics)
+export(SummaryStatsTTestBayesianIndependentSamples)
+export(SummaryStatsTTestBayesianPairedSamples)
+export(SummaryStatsTTestBayesianOneSample)
+export(SummaryStatsCorrelationBayesianPairs)
+export(SummaryStatsRegressionLinearBayesian)
+export(SummaryStatsBinomialTestBayesian)
+export(SummaryStatsABTestBayesian)
+export(SummaryStatsBayesianZTest)
+export(SummaryStatsGeneralBayesianTests)
