@@ -17,35 +17,21 @@ SummaryStatsTestStatisticsOptions <- jaspNg::jasp_options(
   function(test_type, statistic, df1, df2, alternative) {
     stat <- as.numeric(statistic)[1L]
     if (identical(test_type, "z")) {
-      p_val <- if (identical(alternative, "twoSided")) {
-        2.0 * stats::pnorm(-abs(stat))
-      } else if (identical(alternative, "greater")) {
-        stats::pnorm(stat, lower.tail = FALSE)
-      } else {
-        stats::pnorm(stat, lower.tail = TRUE)
-      }
-      return(list(test_type = "z", statistic = stat, p_value = as.numeric(p_val)))
+      return(list(test_type = "z", statistic = stat, p_value = .ss_p_value_from_stat(stat, df = Inf)[[alternative]]))
     }
     if (identical(test_type, "t")) {
       df_v <- as.integer(df1)[1L]
-      p_val <- if (identical(alternative, "twoSided")) {
-        2.0 * stats::pt(-abs(stat), df = df_v)
-      } else if (identical(alternative, "greater")) {
-        stats::pt(stat, df = df_v, lower.tail = FALSE)
-      } else {
-        stats::pt(stat, df = df_v, lower.tail = TRUE)
-      }
-      return(list(test_type = "t", statistic = stat, df = df_v, p_value = as.numeric(p_val)))
+      return(list(test_type = "t", statistic = stat, df = df_v, p_value = .ss_p_value_from_stat(stat, df = df_v)[[alternative]]))
     }
     if (identical(test_type, "chi2")) {
       df_v <- as.integer(df1)[1L]
-      p_val <- stats::pchisq(stat, df = df_v, lower.tail = FALSE)
-      return(list(test_type = "\u03c7\u00b2", statistic = stat, df = df_v, p_value = as.numeric(p_val)))
+      return(list(test_type = "\u03c7\u00b2", statistic = stat, df = df_v,
+                  p_value = as.numeric(stats::pchisq(stat, df = df_v, lower.tail = FALSE))))
     }
     d1 <- as.integer(df1)[1L]
     d2 <- as.integer(df2)[1L]
-    p_val <- stats::pf(stat, df1 = d1, df2 = d2, lower.tail = FALSE)
-    list(test_type = "F", statistic = stat, df1 = d1, df2 = d2, p_value = as.numeric(p_val))
+    list(test_type = "F", statistic = stat, df1 = d1, df2 = d2,
+         p_value = as.numeric(stats::pf(stat, df1 = d1, df2 = d2, lower.tail = FALSE)))
   }
 
 #' Classical Test Statistics from summary z, t, chi-squared, or F statistics.
@@ -56,69 +42,51 @@ SummaryStatsTestStatistics <- jaspNg::jasp_analysis(
   input_mode = "none"
 ) %jasp% function(opts) {
   report <- jaspNg::jasp_report()
-  tt <- opts$test_type
+  tt  <- opts$test_type
   alt <- opts$alternative
 
-  if (identical(tt, "z")) {
-    res <- .ss_test_stat_step("z", opts$z_statistic, NULL, NULL, alt)
-    cols <- list(
-      jaspNg::jasp_col("testType", "Test", "string"),
-      jaspNg::jasp_col("statistic", "Statistic", "number"),
-      jaspNg::jasp_col("pValue", "p", "pvalue")
-    )
-    row <- list(testType = res$test_type, statistic = res$statistic, pValue = res$p_value)
-  } else if (identical(tt, "t")) {
-    res <- .ss_test_stat_step("t", opts$t_statistic, opts$t_df, NULL, alt)
-    cols <- list(
-      jaspNg::jasp_col("testType", "Test", "string"),
-      jaspNg::jasp_col("statistic", "Statistic", "number"),
-      jaspNg::jasp_col("df", "df", "int"),
-      jaspNg::jasp_col("pValue", "p", "pvalue")
-    )
-    row <- list(testType = res$test_type, statistic = res$statistic, df = res$df, pValue = res$p_value)
-  } else if (identical(tt, "chi2")) {
-    res <- .ss_test_stat_step("chi2", opts$chi2_statistic, opts$chi2_df, NULL, "greater")
-    cols <- list(
-      jaspNg::jasp_col("testType", "Test", "string"),
-      jaspNg::jasp_col("statistic", "Statistic", "number"),
-      jaspNg::jasp_col("df", "df", "int"),
-      jaspNg::jasp_col("pValue", "p", "pvalue")
-    )
-    row <- list(testType = res$test_type, statistic = res$statistic, df = res$df, pValue = res$p_value)
-  } else {
-    res <- .ss_test_stat_step("f", opts$f_statistic, opts$f_df1, opts$f_df2, "greater")
-    cols <- list(
-      jaspNg::jasp_col("testType", "Test", "string"),
-      jaspNg::jasp_col("statistic", "Statistic", "number"),
-      jaspNg::jasp_col("df1", "df1", "int"),
-      jaspNg::jasp_col("df2", "df2", "int"),
-      jaspNg::jasp_col("pValue", "p", "pvalue")
-    )
-    row <- list(
-      testType  = res$test_type,
-      statistic = res$statistic,
-      df1       = res$df1,
-      df2       = res$df2,
-      pValue    = res$p_value
-    )
-  }
+  args <- switch(tt,
+    z    = list(stat = opts$z_statistic, df1 = NULL, df2 = NULL, alt = alt),
+    t    = list(stat = opts$t_statistic, df1 = opts$t_df, df2 = NULL, alt = alt),
+    chi2 = list(stat = opts$chi2_statistic, df1 = opts$chi2_df, df2 = NULL, alt = "greater"),
+    f    = list(stat = opts$f_statistic, df1 = opts$f_df1, df2 = opts$f_df2, alt = "greater")
+  )
+  res <- .ss_test_stat_step(tt, args$stat, args$df1, args$df2, args$alt)
 
-  notes <- character(0)
-  if (tt %in% c("z", "t") && identical(alt, "greater")) {
-    notes <- c(notes, "One-sided alternative hypothesis: greater.")
-  } else if (tt %in% c("z", "t") && identical(alt, "less")) {
-    notes <- c(notes, "One-sided alternative hypothesis: less.")
+  df_cols <- if (tt %in% c("t", "chi2")) {
+    list(jaspNg::jasp_col("df", "df", "int"))
+  } else if (identical(tt, "f")) {
+    list(jaspNg::jasp_col("df1", "df1", "int"), jaspNg::jasp_col("df2", "df2", "int"))
+  } else {
+    list()
   }
-  if (!is.finite(row$pValue)) {
-    notes <- c(notes, "p-value could not be computed.")
-  }
+  cols <- c(
+    list(
+      jaspNg::jasp_col("testType", "Test", "string"),
+      jaspNg::jasp_col("statistic", "Statistic", "number")
+    ),
+    df_cols,
+    list(jaspNg::jasp_col("pValue", "p", "pvalue"))
+  )
+
+  row <- list(testType = res$test_type, statistic = res$statistic, pValue = res$p_value)
+  if (!is.null(res$df))  row$df  <- res$df
+  if (!is.null(res$df1)) row$df1 <- res$df1
+  if (!is.null(res$df2)) row$df2 <- res$df2
+
+  notes <- c(
+    if (tt %in% c("z", "t") && alt %in% c("greater", "less")) {
+      sprintf("One-sided alternative hypothesis: %s.", alt)
+    },
+    if (!is.finite(row$pValue)) "p-value could not be computed."
+  )
 
   report$table(
     id        = "testStatisticsTable",
     title     = "Test Statistics",
     columns   = cols,
     rows      = list(row),
-    footnotes = .ss_make_footnotes(notes)
+    footnotes = notes
   )
   report
 }

@@ -13,18 +13,14 @@ License: GPL (>= 3)
 Encoding: UTF-8
 Imports:
     abtest,
-    BAS,
     BayesFactor,
     bayesplay,
     bstats,
-    grDevices,
     jaspBayesNg,
     jaspGraphsNg,
     jaspNg,
-    jaspStatsNg,
     stats,
-    SuppDists,
-    utils
+    SuppDists
 Suggests:
     jsonlite,
     testthat
@@ -44,5 +40,4 @@ Remotes:
     AlexanderLyNL/bstats,
     RensDofferhoff/jaspNg,
     RensDofferhoff/jaspGraphsNg,
-    RensDofferhoff/jaspStatsNg,
     RensDofferhoff/jaspBayesNg

@@ -55,45 +55,34 @@ SummaryStatsBinomialTestBayesianOptions <- jaspNg::jasp_options(
 
 .ss_binom_curves_step <- jaspNg::jasp_step(cache = "auto") %jasp%
   function(successes, failures, theta0, a, b, alternative, ci_level = 0.95) {
-    k  <- as.numeric(successes)[1L]
-    f  <- as.numeric(failures)[1L]
-    th <- as.numeric(theta0)[1L]
-    pa <- as.numeric(a)[1L]
-    pb <- as.numeric(b)[1L]
-    post_a <- pa + k
-    post_b <- pb + f
+    th     <- as.numeric(theta0)[1L]
+    pa     <- as.numeric(a)[1L]
+    pb     <- as.numeric(b)[1L]
+    post_a <- pa + as.numeric(successes)[1L]
+    post_b <- pb + as.numeric(failures)[1L]
     alpha  <- (1.0 - ci_level) / 2.0
 
     if (identical(alternative, "twoSided")) {
-      grid  <- seq(0.0, 1.0, length.out = 401L)
-      eval_g <- pmin(pmax(grid, 1e-6), 1.0 - 1e-6)
-      prior_y <- stats::dbeta(eval_g, pa, pb)
-      post_y  <- stats::dbeta(eval_g, post_a, post_b)
-      p0 <- stats::dbeta(th, pa, pb)
-      q0 <- stats::dbeta(th, post_a, post_b)
-      qs <- stats::qbeta(c(alpha, 0.5, 1.0 - alpha), post_a, post_b)
+      lo <- 0.0; hi <- 1.0; z_pr <- 1.0; z_po <- 1.0; lo_cdf <- 0.0
     } else if (identical(alternative, "greater")) {
-      grid   <- seq(max(th, 0.0), 1.0, length.out = 401L)
-      eval_g <- pmin(pmax(grid, 1e-6), 1.0 - 1e-6)
+      lo <- max(th, 0.0); hi <- 1.0
       z_pr   <- stats::pbeta(th, pa, pb, lower.tail = FALSE)
       z_po   <- stats::pbeta(th, post_a, post_b, lower.tail = FALSE)
-      prior_y <- if (z_pr > 0.0) stats::dbeta(eval_g, pa, pb) / z_pr else rep(NaN, length(eval_g))
-      post_y  <- if (z_po > 0.0) stats::dbeta(eval_g, post_a, post_b) / z_po else rep(NaN, length(eval_g))
-      p0 <- if (z_pr > 0.0) stats::dbeta(th, pa, pb) / z_pr else NaN
-      q0 <- if (z_po > 0.0) stats::dbeta(th, post_a, post_b) / z_po else NaN
       lo_cdf <- stats::pbeta(th, post_a, post_b, lower.tail = TRUE)
-      qs <- if (z_po > 0.0) stats::qbeta(lo_cdf + z_po * c(alpha, 0.5, 1.0 - alpha), post_a, post_b) else c(NaN, NaN, NaN)
     } else {
-      grid   <- seq(0.0, min(th, 1.0), length.out = 401L)
-      eval_g <- pmin(pmax(grid, 1e-6), 1.0 - 1e-6)
+      lo <- 0.0; hi <- min(th, 1.0)
       z_pr   <- stats::pbeta(th, pa, pb, lower.tail = TRUE)
       z_po   <- stats::pbeta(th, post_a, post_b, lower.tail = TRUE)
-      prior_y <- if (z_pr > 0.0) stats::dbeta(eval_g, pa, pb) / z_pr else rep(NaN, length(eval_g))
-      post_y  <- if (z_po > 0.0) stats::dbeta(eval_g, post_a, post_b) / z_po else rep(NaN, length(eval_g))
-      p0 <- if (z_pr > 0.0) stats::dbeta(th, pa, pb) / z_pr else NaN
-      q0 <- if (z_po > 0.0) stats::dbeta(th, post_a, post_b) / z_po else NaN
-      qs <- if (z_po > 0.0) stats::qbeta(z_po * c(alpha, 0.5, 1.0 - alpha), post_a, post_b) else c(NaN, NaN, NaN)
+      lo_cdf <- 0.0
     }
+
+    grid    <- seq(lo, hi, length.out = 401L)
+    eval_g  <- pmin(pmax(grid, 1e-6), 1.0 - 1e-6)
+    prior_y <- if (z_pr > 0.0) stats::dbeta(eval_g, pa, pb) / z_pr else rep(NaN, length(eval_g))
+    post_y  <- if (z_po > 0.0) stats::dbeta(eval_g, post_a, post_b) / z_po else rep(NaN, length(eval_g))
+    p0      <- if (z_pr > 0.0) stats::dbeta(th, pa, pb) / z_pr else NaN
+    q0      <- if (z_po > 0.0) stats::dbeta(th, post_a, post_b) / z_po else NaN
+    qs      <- if (z_po > 0.0) stats::qbeta(lo_cdf + z_po * c(alpha, 0.5, 1.0 - alpha), post_a, post_b) else c(NaN, NaN, NaN)
 
     list(
       x                 = grid,
@@ -117,7 +106,7 @@ SummaryStatsBinomialTestBayesian <- jaspNg::jasp_analysis(
   report <- jaspNg::jasp_report()
 
   theta0 <- tryCatch(
-    .ss_parse_formula(opts$test_value, default = 0.5, name = "testValue"),
+    jaspNg::jasp_parse_formula_num(opts$test_value, default = 0.5, name = "testValue"),
     error = function(e) {
       report$callout("invalidTestValue", conditionMessage(e), level = "warning")
       NULL
@@ -130,23 +119,15 @@ SummaryStatsBinomialTestBayesian <- jaspNg::jasp_analysis(
     return(report)
   }
   if (theta0 == 1.0 && identical(opts$alternative, "greater")) {
-    report$callout(
-      "invalidHypGreater",
-      "Cannot test the hypothesis that the test value is greater than 1.",
-      level = "warning"
-    )
+    report$callout("invalidHypGreater", "Cannot test the hypothesis that the test value is greater than 1.", level = "warning")
     return(report)
   }
   if (theta0 == 0.0 && identical(opts$alternative, "less")) {
-    report$callout(
-      "invalidHypLess",
-      "Cannot test the hypothesis that the test value is less than 0.",
-      level = "warning"
-    )
+    report$callout("invalidHypLess", "Cannot test the hypothesis that the test value is less than 0.", level = "warning")
     return(report)
   }
 
-  bf_title <- .ss_bf_header(opts$bayes_factor_type, alternative = opts$alternative)
+  bf_title <- jaspBayesNg::jb_bf_header(opts$bayes_factor_type, alternative = opts$alternative)
   cols <- list(
     jaspNg::jasp_col("successes", "Successes", "int"),
     jaspNg::jasp_col("failures", "Failures", "int"),
@@ -165,25 +146,21 @@ SummaryStatsBinomialTestBayesian <- jaspNg::jasp_analysis(
     opts$successes, opts$failures, theta0,
     opts$beta_prior_a, opts$beta_prior_b, opts$alternative
   )
-  bf_disp <- .ss_recode_bf(res$bf10, opts$bayes_factor_type, log_bf10 = res$log_bf10)
+  bf_disp <- jaspBayesNg::jb_recode_bf(res$bf10, opts$bayes_factor_type, log_bf10 = res$log_bf10)
 
-  raw_tv <- .ss_raw_formula(opts$test_value, theta0)
+  raw_tv <- jaspNg::jasp_raw_formula_str(opts$test_value, theta0)
   alt_note <- switch(opts$alternative,
     twoSided = sprintf("Proportions tested against value: %s.", raw_tv),
     greater  = sprintf("For all tests, the alternative hypothesis specifies that the proportion is greater than %s.", raw_tv),
     less     = sprintf("For all tests, the alternative hypothesis specifies that the proportion is less than %s.", raw_tv)
   )
-  cit_note <- paste(
-    .SS_CITATIONS[["Jeffreys1961"]],
-    .SS_CITATIONS[["OHaganForster2004"]],
-    .SS_CITATIONS[["Haldane1932"]]
-  )
+  cit_note <- paste(.SS_CITATIONS[c("Jeffreys1961", "OHaganForster2004", "Haldane1932")], collapse = " ")
 
   report$table(
-    id      = "bayesianBinomialTable",
-    title   = "Bayesian Binomial Test",
-    columns = cols,
-    rows    = list(list(
+    id        = "bayesianBinomialTable",
+    title     = "Bayesian Binomial Test",
+    columns   = cols,
+    rows      = list(list(
       successes  = res$successes,
       failures   = res$failures,
       proportion = res$proportion,
@@ -191,7 +168,7 @@ SummaryStatsBinomialTestBayesian <- jaspNg::jasp_analysis(
       BF         = bf_disp,
       pValue     = res$p_value
     )),
-    footnotes = .ss_make_footnotes(c(alt_note, cit_note))
+    footnotes = c(alt_note, cit_note)
   )
 
   if (isTRUE(opts$prior_posterior_plot)) {
@@ -224,7 +201,7 @@ SummaryStatsBinomialTestBayesian <- jaspNg::jasp_analysis(
       ci_upper          = curves$ci_upper,
       ci_level          = 0.95,
       parameter_label   = "Population proportion \u03b8",
-      hypothesis        = .ss_norm_alt(opts$alternative),
+      hypothesis        = jaspBayesNg::jb_normalize_hypothesis(opts$alternative),
       bf_type           = opts$bayes_factor_type,
       show_info         = opts$prior_posterior_plot_additional_info,
       width             = 480L,

@@ -1,65 +1,68 @@
 # 9. Bayesian Z-Test from Summary Statistics (`SummaryStatsBayesianZTest`)
 
 SummaryStatsBayesianZTestOptions <- jaspNg::jasp_options(
-  data_type                              = jaspNg::opt_enum(c("esAndSe", "esAndCi", "esAndCiLog", "esAndN"), default = "esAndSe"),
-  data_es                                = jaspNg::opt_any(default = "0"),
-  data_se                                = jaspNg::opt_any(default = "1"),
-  data_sd                                = jaspNg::opt_any(default = "1"),
-  data_n                                 = jaspNg::opt_any(default = "1"),
-  data_l_ci                              = jaspNg::opt_any(default = "-1.96", alias = "dataLCi"),
-  data_u_ci                              = jaspNg::opt_any(default = "1.96", alias = "dataUCi"),
-  alternative                            = jaspNg::opt_enum(c("twoSided", "greater", "less"), default = "twoSided"),
-  prior_mean                             = jaspNg::opt_any(default = "0"),
-  prior_sd                               = jaspNg::opt_any(default = "1"),
-  bayes_factor_type                      = jaspNg::opt_enum(c("BF10", "BF01", "LogBF10"), default = "BF10"),
-  default_bf                             = jaspNg::opt_bool(default = FALSE),
-  default_bf_type                        = jaspNg::opt_enum(c("select", "cohensD", "logOr", "logHr", "custom"), default = "select"),
-  default_bf_sd                          = jaspNg::opt_number(default = 1.0, min = 0.0),
-  prior_posterior_plot                   = jaspNg::opt_bool(default = FALSE),
-  prior_posterior_plot_additional_info   = jaspNg::opt_bool(default = TRUE),
-  bf_robustness_plot                     = jaspNg::opt_bool(default = FALSE),
-  bf_robustness_plot_prior_mean_min      = jaspNg::opt_number(default = -1.0),
-  bf_robustness_plot_prior_mean_max      = jaspNg::opt_number(default = 1.0),
-  bf_robustness_plot_prior_sd_min        = jaspNg::opt_number(default = 0.0, min = 0.0),
-  bf_robustness_plot_prior_sd_max        = jaspNg::opt_number(default = 1.0, min = 0.0),
-  bf_robustness_plot_prior_contour       = jaspNg::opt_bool(default = FALSE),
+  data_type                               = jaspNg::opt_enum(c("esAndSe", "esAndCi", "esAndCiLog", "esAndN"), default = "esAndSe"),
+  data_es                                 = jaspNg::opt_any(default = "0"),
+  data_se                                 = jaspNg::opt_any(default = "1"),
+  data_sd                                 = jaspNg::opt_any(default = "1"),
+  data_n                                  = jaspNg::opt_any(default = "1"),
+  data_l_ci                               = jaspNg::opt_any(default = "-1.96", alias = "dataLCi"),
+  data_u_ci                               = jaspNg::opt_any(default = "1.96", alias = "dataUCi"),
+  alternative                             = jaspNg::opt_enum(c("twoSided", "greater", "less"), default = "twoSided"),
+  prior_mean                              = jaspNg::opt_any(default = "0"),
+  prior_sd                                = jaspNg::opt_any(default = "1"),
+  bayes_factor_type                       = jaspNg::opt_enum(c("BF10", "BF01", "LogBF10"), default = "BF10"),
+  default_bf                              = jaspNg::opt_bool(default = FALSE),
+  default_bf_type                         = jaspNg::opt_enum(c("select", "cohensD", "logOr", "logHr", "custom"), default = "select"),
+  default_bf_sd                           = jaspNg::opt_number(default = 1.0, min = 0.0),
+  prior_posterior_plot                    = jaspNg::opt_bool(default = FALSE),
+  prior_posterior_plot_additional_info    = jaspNg::opt_bool(default = TRUE),
+  bf_robustness_plot                      = jaspNg::opt_bool(default = FALSE),
+  bf_robustness_plot_prior_mean_min       = jaspNg::opt_number(default = -1.0),
+  bf_robustness_plot_prior_mean_max       = jaspNg::opt_number(default = 1.0),
+  bf_robustness_plot_prior_sd_min         = jaspNg::opt_number(default = 0.0, min = 0.0),
+  bf_robustness_plot_prior_sd_max         = jaspNg::opt_number(default = 1.0, min = 0.0),
+  bf_robustness_plot_prior_contour        = jaspNg::opt_bool(default = FALSE),
   bf_robustness_plot_prior_contour_values = jaspNg::opt_string(default = "1/100, 1/30, 1/10, 1/3, 1, 3, 10, 30, 100")
 )
 
-.ss_ztest_log_bf10 <- function(x, se, mu, sigma, alternative = "twoSided") {
-  if (!is.finite(se) || se <= 0.0) return(NaN)
-  if (!is.finite(sigma) || sigma < 0.0) return(NaN)
-  if (sigma == 0.0) {
-    z_m <- (x - mu) / se
-    z_0 <- x / se
-    return(0.5 * (z_0^2 - z_m^2))
+.ss_parse_formula_list <- function(expr) {
+  s <- jaspNg::jasp_unwrap_scalar(expr)
+  if (is.null(s) || !nzchar(trimws(as.character(s)[1L]))) {
+    stop("Bayes factor contours breaks could not be parsed into numbers.", call. = FALSE)
   }
-  var_tot <- se^2 + sigma^2
+  parts <- trimws(strsplit(as.character(s)[1L], ",", fixed = TRUE)[[1L]])
+  if (length(parts) == 0L || any(!nzchar(parts))) {
+    stop("Bayes factor contours breaks could not be parsed into numbers.", call. = FALSE)
+  }
+  vapply(parts, function(p) {
+    vals <- jaspNg::jasp_eval_formula(p)
+    if (length(vals) != 1L || !is.finite(vals[1L])) {
+      stop(sprintf("Bayes factor contours breaks could not be parsed into numbers: '%s'.", p), call. = FALSE)
+    }
+    as.numeric(vals[1L])
+  }, numeric(1L), USE.NAMES = FALSE)
+}
+
+.ss_ztest_log_bf10 <- function(x, se, mu, sigma, alternative = "twoSided") {
+  if (!is.finite(se) || se <= 0.0 || !is.finite(sigma) || sigma < 0.0) return(NaN)
+  if (sigma == 0.0) {
+    return(0.5 * ((x / se)^2 - ((x - mu) / se)^2))
+  }
+  var_tot    <- se^2 + sigma^2
   log_bf_unc <- stats::dnorm(x, mean = mu, sd = sqrt(var_tot), log = TRUE) -
                 stats::dnorm(x, mean = 0.0, sd = se, log = TRUE)
-  if (identical(alternative, "twoSided")) {
-    return(as.numeric(log_bf_unc))
-  }
+  if (identical(alternative, "twoSided")) return(as.numeric(log_bf_unc))
   post_sd   <- sqrt((se^2 * sigma^2) / var_tot)
   post_mean <- (mu * se^2 + x * sigma^2) / var_tot
-  if (identical(alternative, "greater")) {
-    num <- stats::pnorm(post_mean / post_sd, log.p = TRUE)
-    den <- stats::pnorm(mu / sigma, log.p = TRUE)
-    return(as.numeric(log_bf_unc + num - den))
-  }
-  if (identical(alternative, "less")) {
-    num <- stats::pnorm(-post_mean / post_sd, log.p = TRUE)
-    den <- stats::pnorm(-mu / sigma, log.p = TRUE)
-    return(as.numeric(log_bf_unc + num - den))
-  }
-  NaN
+  sgn       <- if (identical(alternative, "greater")) 1.0 else if (identical(alternative, "less")) -1.0 else return(NaN)
+  as.numeric(log_bf_unc + stats::pnorm(sgn * post_mean / post_sd, log.p = TRUE) - stats::pnorm(sgn * mu / sigma, log.p = TRUE))
 }
 
 .ss_ztest_fit_step <- jaspNg::jasp_step(cache = "auto") %jasp%
   function(es, se, mu, sigma, alternative, default_sd) {
-    lbf <- .ss_ztest_log_bf10(es, se, mu, sigma, alternative)
-    z0  <- es / se
-    lmax <- 0.5 * z0^2
+    lbf  <- .ss_ztest_log_bf10(es, se, mu, sigma, alternative)
+    lmax <- 0.5 * (es / se)^2
     ldef <- if (!is.null(default_sd) && is.finite(default_sd)) {
       .ss_ztest_log_bf10(es, se, 0.0, as.numeric(default_sd), "twoSided")
     } else {
@@ -86,63 +89,46 @@ SummaryStatsBayesianZTestOptions <- jaspNg::jasp_options(
     if (identical(alternative, "greater")) {
       lo   <- 0.0
       hi   <- max(mu + 3.0 * sigma, post_mean + 3.5 * post_sd, 0.5)
-      grid <- seq(lo, hi, length.out = as.integer(n_points))
       z_pr <- stats::pnorm(0.0, mean = mu, sd = sigma, lower.tail = FALSE)
       z_po <- stats::pnorm(0.0, mean = post_mean, sd = post_sd, lower.tail = FALSE)
       c0   <- stats::pnorm(0.0, mean = post_mean, sd = post_sd)
-      med  <- stats::qnorm(c0 + 0.5 * z_po, mean = post_mean, sd = post_sd)
-      cilo <- stats::qnorm(c0 + 0.025 * z_po, mean = post_mean, sd = post_sd)
-      cihi <- stats::qnorm(c0 + 0.975 * z_po, mean = post_mean, sd = post_sd)
     } else if (identical(alternative, "less")) {
       lo   <- min(mu - 3.0 * sigma, post_mean - 3.5 * post_sd, -0.5)
       hi   <- 0.0
-      grid <- seq(lo, hi, length.out = as.integer(n_points))
       z_pr <- stats::pnorm(0.0, mean = mu, sd = sigma, lower.tail = TRUE)
       z_po <- stats::pnorm(0.0, mean = post_mean, sd = post_sd, lower.tail = TRUE)
-      med  <- stats::qnorm(0.5 * z_po, mean = post_mean, sd = post_sd)
-      cilo <- stats::qnorm(0.025 * z_po, mean = post_mean, sd = post_sd)
-      cihi <- stats::qnorm(0.975 * z_po, mean = post_mean, sd = post_sd)
+      c0   <- 0.0
     } else {
       lo   <- min(mu - 3.0 * sigma, post_mean - 3.5 * post_sd)
       hi   <- max(mu + 3.0 * sigma, post_mean + 3.5 * post_sd)
-      grid <- seq(lo, hi, length.out = as.integer(n_points))
       z_pr <- 1.0
       z_po <- 1.0
-      med  <- post_mean
-      cilo <- stats::qnorm(0.025, mean = post_mean, sd = post_sd)
-      cihi <- stats::qnorm(0.975, mean = post_mean, sd = post_sd)
+      c0   <- 0.0
     }
 
+    grid <- seq(lo, hi, length.out = as.integer(n_points))
+    qs   <- stats::qnorm(c0 + z_po * c(0.025, 0.5, 0.975), mean = post_mean, sd = post_sd)
     y_pr <- if (z_pr > 0.0) stats::dnorm(grid, mean = mu, sd = sigma) / z_pr else rep(0.0, length(grid))
     y_po <- if (z_po > 0.0) stats::dnorm(grid, mean = post_mean, sd = post_sd) / z_po else rep(0.0, length(grid))
     p0   <- if (z_pr > 0.0) stats::dnorm(0.0, mean = mu, sd = sigma) / z_pr else NaN
     q0   <- if (z_po > 0.0) stats::dnorm(0.0, mean = post_mean, sd = post_sd) / z_po else NaN
 
     if (isTRUE(is_log)) {
-      eg <- exp(pmin(pmax(grid, -20.0), 20.0))
-      return(list(
-        x                 = eg,
-        prior_density     = y_pr / eg,
-        posterior_density = y_po / eg,
-        null_x            = 1.0,
-        prior_at_null     = p0,
-        posterior_at_null = q0,
-        median            = jaspBayesNg::jb_safe_exp(med),
-        ci_lower          = jaspBayesNg::jb_safe_exp(cilo),
-        ci_upper          = jaspBayesNg::jb_safe_exp(cihi)
-      ))
+      eg   <- exp(pmin(pmax(grid, -20.0), 20.0))
+      grid <- eg; y_pr <- y_pr / eg; y_po <- y_po / eg
+      qs   <- jaspBayesNg::jb_safe_exp(qs)
     }
 
     list(
       x                 = grid,
       prior_density     = y_pr,
       posterior_density = y_po,
-      null_x            = 0.0,
+      null_x            = if (isTRUE(is_log)) 1.0 else 0.0,
       prior_at_null     = p0,
       posterior_at_null = q0,
-      median            = med,
-      ci_lower          = cilo,
-      ci_upper          = cihi
+      median            = qs[2L],
+      ci_lower          = qs[1L],
+      ci_upper          = qs[3L]
     )
   }
 
@@ -153,66 +139,19 @@ SummaryStatsBayesianZTestOptions <- jaspNg::jasp_options(
     sd_vals <- sd_raw[sd_raw > 0.001]
     if (length(sd_vals) == 0L) sd_vals <- max(as.numeric(sd_max), 0.01)
 
-    lo_log  <- log(max(as.numeric(bf_min), 1e-12))
-    hi_log  <- log(max(as.numeric(bf_max), 1e-12))
-    mu_step <- if (length(mu_vals) > 1L) mu_vals[2L] - mu_vals[1L] else 0.1
-    sd_step <- if (length(sd_vals) > 1L) sd_vals[2L] - sd_vals[1L] else 0.1
-
-    n_tot <- length(sd_vals) * length(mu_vals)
-    m1 <- numeric(n_tot); m2 <- numeric(n_tot)
-    s1 <- numeric(n_tot); s2 <- numeric(n_tot)
-    l10 <- numeric(n_tot); bfv <- numeric(n_tot)
-
-    idx <- 0L
-    for (sv in sd_vals) {
-      jaspNg::jasp_check_cancelled()
-      for (mv in mu_vals) {
-        idx <- idx + 1L
-        lbf <- .ss_ztest_log_bf10(es, se, mv, sv, alternative)
-        lbf_c <- if (is.finite(lbf)) min(max(lbf, lo_log), hi_log) else 0.0
-        m1[idx]  <- mv - 0.5 * mu_step
-        m2[idx]  <- mv + 0.5 * mu_step
-        s1[idx]  <- sv - 0.5 * sd_step
-        s2[idx]  <- sv + 0.5 * sd_step
-        l10[idx] <- lbf_c / log(10.0)
-        bfv[idx] <- jaspBayesNg::jb_safe_exp(lbf_c)
-      }
+    lo_log <- log(max(as.numeric(bf_min), 1e-12))
+    hi_log <- log(max(as.numeric(bf_max), 1e-12))
+    grid   <- expand.grid(sd = sd_vals, mu = mu_vals, KEEP.OUT.ATTRS = FALSE)
+    l10    <- numeric(nrow(grid))
+    for (idx in seq_len(nrow(grid))) {
+      if ((idx %% 64L) == 0L) jaspNg::jasp_check_cancelled()
+      lbf      <- .ss_ztest_log_bf10(es, se, grid$mu[idx], grid$sd[idx], alternative)
+      lbf_c    <- if (is.finite(lbf)) min(max(lbf, lo_log), hi_log) else 0.0
+      l10[idx] <- lbf_c / log(10.0)
     }
-    list(m1 = m1, m2 = m2, s1 = s1, s2 = s2, log10_bf10 = l10, bf10 = bfv)
+    grid$log10_bf10 <- l10
+    grid
   }
-
-.ss_plot_ztest_robustness <- function(grid, is_log, bf_min, bf_max, width = 480L, height = 340L) {
-  df <- data.frame(
-    m1         = grid$m1,
-    m2         = grid$m2,
-    s1         = grid$s1,
-    s2         = grid$s2,
-    log10_bf10 = grid$log10_bf10,
-    bf10       = grid$bf10
-  )
-  dom_abs <- max(abs(log10(max(bf_min, 1e-12))), abs(log10(max(bf_max, 1e-12))), 0.5)
-  y_title <- if (isTRUE(is_log)) "exp(Prior mean)" else "Prior mean"
-  jaspGraphsNg::vl_chart(df) |>
-    jaspGraphsNg::vl_mark_rect(clip = TRUE) |>
-    jaspGraphsNg::vl_encode(
-      x     = jaspGraphsNg::vl_q("s1", title = "Prior standard deviation"),
-      x2    = jaspGraphsNg::vl_field("s2"),
-      y     = jaspGraphsNg::vl_q("m1", title = y_title),
-      y2    = jaspGraphsNg::vl_field("m2"),
-      color = jaspGraphsNg::vl_q(
-        "log10_bf10",
-        title  = "log\u2081\u2080(BF\u2081\u2080)",
-        scale  = jaspGraphsNg::vl_scale(scheme = "redblue", domain = c(-dom_abs, dom_abs), domainMid = 0.0),
-        legend = jaspGraphsNg::vl_legend(title = "log\u2081\u2080(BF\u2081\u2080)")
-      ),
-      tooltip = list(
-        jaspGraphsNg::vl_tooltip("s1:Q", format = ".3f", title = "Prior SD"),
-        jaspGraphsNg::vl_tooltip("m1:Q", format = ".3f", title = y_title),
-        jaspGraphsNg::vl_tooltip("bf10:Q", format = ".3g", title = "BF\u2081\u2080")
-      )
-    ) |>
-    jaspGraphsNg::vl_properties(width = as.integer(width), height = as.integer(height))
-}
 
 #' Bayesian Z-Test from effect size and SE / CI / (SD, N).
 #' @export
@@ -223,34 +162,31 @@ SummaryStatsBayesianZTest <- jaspNg::jasp_analysis(
 ) %jasp% function(opts) {
   report <- jaspNg::jasp_report()
 
+  pf <- function(v, d, nm) jaspNg::jasp_parse_formula_num(v, default = d, name = nm, allow_inf = TRUE)
   parsed <- tryCatch(
     {
-      mu     <- .ss_parse_formula(opts$prior_mean, 0.0, "priorMean", allow_inf = TRUE)
-      sigma  <- .ss_parse_formula(opts$prior_sd, 1.0, "priorSd", allow_inf = TRUE)
-      raw_es <- .ss_parse_formula(opts$data_es, 0.0, "dataEs", allow_inf = TRUE)
+      mu     <- pf(opts$prior_mean, 0.0, "priorMean")
+      sigma  <- pf(opts$prior_sd, 1.0, "priorSd")
+      raw_es <- pf(opts$data_es, 0.0, "dataEs")
       dt     <- opts$data_type
       if (identical(dt, "esAndSe")) {
-        es <- raw_es
-        se <- .ss_parse_formula(opts$data_se, 1.0, "dataSe", allow_inf = TRUE)
+        es <- raw_es; se <- pf(opts$data_se, 1.0, "dataSe")
       } else if (identical(dt, "esAndCi")) {
-        lci <- .ss_parse_formula(opts$data_l_ci, -1.96, "dataLCi", allow_inf = TRUE)
-        uci <- .ss_parse_formula(opts$data_u_ci, 1.96, "dataUCi", allow_inf = TRUE)
-        es  <- raw_es
-        se  <- (uci - lci) / (2.0 * stats::qnorm(0.975))
+        lci <- pf(opts$data_l_ci, -1.96, "dataLCi")
+        uci <- pf(opts$data_u_ci,  1.96, "dataUCi")
+        es  <- raw_es; se <- (uci - lci) / (2.0 * stats::qnorm(0.975))
       } else if (identical(dt, "esAndCiLog")) {
-        lci <- .ss_parse_formula(opts$data_l_ci, exp(-1.96), "dataLCi", allow_inf = TRUE)
-        uci <- .ss_parse_formula(opts$data_u_ci, exp(1.96), "dataUCi", allow_inf = TRUE)
+        lci <- pf(opts$data_l_ci, exp(-1.96), "dataLCi")
+        uci <- pf(opts$data_u_ci, exp( 1.96), "dataUCi")
         if (raw_es <= 0.0 || lci <= 0.0 || uci <= 0.0) {
           stop("Effect size and CI bounds must be positive for log scale.", call. = FALSE)
         }
-        es <- log(raw_es)
-        se <- (log(uci) - log(lci)) / (2.0 * stats::qnorm(0.975))
+        es <- log(raw_es); se <- (log(uci) - log(lci)) / (2.0 * stats::qnorm(0.975))
       } else {
-        sd_v <- .ss_parse_formula(opts$data_sd, 1.0, "dataSd", allow_inf = TRUE)
-        n_v  <- .ss_parse_formula(opts$data_n, 1.0, "dataN", allow_inf = TRUE)
+        sd_v <- pf(opts$data_sd, 1.0, "dataSd")
+        n_v  <- pf(opts$data_n, 1.0, "dataN")
         if (n_v <= 0.0) stop("Sample size N must be positive.", call. = FALSE)
-        es <- raw_es
-        se <- sd_v / sqrt(n_v)
+        es <- raw_es; se <- sd_v / sqrt(n_v)
       }
       list(es = es, se = se, mu = mu, sigma = sigma)
     },
@@ -261,11 +197,7 @@ SummaryStatsBayesianZTest <- jaspNg::jasp_analysis(
   )
   if (is.null(parsed)) return(report)
 
-  es    <- parsed$es
-  se    <- parsed$se
-  mu    <- parsed$mu
-  sigma <- parsed$sigma
-
+  es <- parsed$es; se <- parsed$se; mu <- parsed$mu; sigma <- parsed$sigma
   if (!is.finite(es) || !is.finite(se) || se <= 0.0) {
     report$callout("invalidSE", "Standard error must be finite and positive.", level = "warning")
     return(report)
@@ -278,12 +210,10 @@ SummaryStatsBayesianZTest <- jaspNg::jasp_analysis(
   show_default <- isTRUE(opts$default_bf) && !identical(opts$default_bf_type, "select")
   default_sd   <- if (show_default) {
     if (identical(opts$default_bf_type, "custom")) as.numeric(opts$default_bf_sd) else 2.0
-  } else {
-    NULL
   }
 
-  fit <- .ss_ztest_fit_step(es, se, mu, sigma, opts$alternative, default_sd)
-  bf_title <- .ss_bf_header(opts$bayes_factor_type, alternative = "twoSided")
+  fit      <- .ss_ztest_fit_step(es, se, mu, sigma, opts$alternative, default_sd)
+  bf_title <- jaspBayesNg::jb_bf_header(opts$bayes_factor_type, alternative = "twoSided")
 
   cols <- list(
     jaspNg::jasp_col("es", "Effect size", "number"),
@@ -294,38 +224,23 @@ SummaryStatsBayesianZTest <- jaspNg::jasp_analysis(
   row <- list(
     es    = fit$es,
     se    = fit$se,
-    bf    = .ss_recode_bf(fit$bf10, opts$bayes_factor_type, log_bf10 = fit$log_bf10),
-    maxBf = .ss_recode_bf(fit$max_bf, opts$bayes_factor_type, log_bf10 = fit$log_max_bf)
+    bf    = jaspBayesNg::jb_recode_bf(fit$bf10, opts$bayes_factor_type, log_bf10 = fit$log_bf10),
+    maxBf = jaspBayesNg::jb_recode_bf(fit$max_bf, opts$bayes_factor_type, log_bf10 = fit$log_max_bf)
   )
 
   notes <- character(0)
   if (show_default && !is.null(default_sd)) {
     cols[[length(cols) + 1L]] <- jaspNg::jasp_col("defBf", sprintf("Default %s", bf_title), "number")
-    row$defBf <- .ss_recode_bf(fit$def_bf, opts$bayes_factor_type, log_bf10 = fit$log_def_bf)
-    lbl <- switch(opts$default_bf_type,
-      cohensD = "Cohen's d",
-      logOr   = "log(OR)",
-      logHr   = "log(HR)",
-      custom  = "custom"
-    )
+    row$defBf <- jaspBayesNg::jb_recode_bf(fit$def_bf, opts$bayes_factor_type, log_bf10 = fit$log_def_bf)
+    lbl <- switch(opts$default_bf_type, cohensD = "Cohen's d", logOr = "log(OR)", logHr = "log(HR)", custom = "custom")
     notes <- c(notes, sprintf(
       "The default Bayes factor is based on unit information prior corresponding to a %s effect size, a normal distribution with mean = 0 and sd = %s.",
       lbl, .ss_fmt_num(default_sd)
     ))
   }
-  notes <- c(notes, paste(
-    .SS_CITATIONS[["BartosEtAl2022"]],
-    .SS_CITATIONS[["Dienes2014"]],
-    .SS_CITATIONS[["SpiegelhalterEtAl2004"]]
-  ))
+  notes <- c(notes, paste(.SS_CITATIONS[c("BartosEtAl2022", "Dienes2014", "SpiegelhalterEtAl2004")], collapse = " "))
 
-  report$table(
-    id        = "summaryTable",
-    title     = "Model Summary",
-    columns   = cols,
-    rows      = list(row),
-    footnotes = .ss_make_footnotes(notes)
-  )
+  report$table(id = "summaryTable", title = "Model Summary", columns = cols, rows = list(row), footnotes = notes)
 
   is_log <- identical(opts$data_type, "esAndCiLog")
   if (isTRUE(opts$prior_posterior_plot)) {
@@ -351,7 +266,7 @@ SummaryStatsBayesianZTest <- jaspNg::jasp_analysis(
         ci_upper          = curve$ci_upper,
         ci_level          = 0.95,
         parameter_label   = if (is_log) "exp(Effect size)" else "Effect size",
-        hypothesis        = .ss_norm_alt(opts$alternative),
+        hypothesis        = jaspBayesNg::jb_normalize_hypothesis(opts$alternative),
         bf_type           = opts$bayes_factor_type,
         show_info         = opts$prior_posterior_plot_additional_info,
         width             = 480L,
@@ -362,7 +277,8 @@ SummaryStatsBayesianZTest <- jaspNg::jasp_analysis(
   }
 
   if (isTRUE(opts$bf_robustness_plot)) {
-    breaks <- if (isTRUE(opts$bf_robustness_plot_prior_contour)) {
+    show_contours <- isTRUE(opts$bf_robustness_plot_prior_contour)
+    breaks <- if (show_contours) {
       tryCatch(
         .ss_parse_formula_list(opts$bf_robustness_plot_prior_contour_values),
         error = function(e) {
@@ -385,12 +301,25 @@ SummaryStatsBayesianZTest <- jaspNg::jasp_analysis(
 
     bf_lo  <- breaks[1L] * 0.95
     bf_hi  <- breaks[length(breaks)] * 1.05
-    mu_min <- min(opts$bf_robustness_plot_prior_mean_min, opts$bf_robustness_plot_prior_mean_max)
-    mu_max <- max(opts$bf_robustness_plot_prior_mean_min, opts$bf_robustness_plot_prior_mean_max)
-    sd_min <- min(opts$bf_robustness_plot_prior_sd_min, opts$bf_robustness_plot_prior_sd_max)
-    sd_max <- max(opts$bf_robustness_plot_prior_sd_min, opts$bf_robustness_plot_prior_sd_max)
-    grid <- .ss_ztest_rob_grid_step(es, se, opts$alternative, mu_min, mu_max, sd_min, sd_max, bf_lo, bf_hi)
-    spec_rob <- .ss_plot_ztest_robustness(grid, is_log = is_log, bf_min = bf_lo, bf_max = bf_hi)
+    mu_rng <- sort(c(opts$bf_robustness_plot_prior_mean_min, opts$bf_robustness_plot_prior_mean_max))
+    sd_rng <- sort(c(opts$bf_robustness_plot_prior_sd_min, opts$bf_robustness_plot_prior_sd_max))
+    grid   <- .ss_ztest_rob_grid_step(es, se, opts$alternative, mu_rng[1L], mu_rng[2L], sd_rng[1L], sd_rng[2L], bf_lo, bf_hi)
+    spec_rob <- jaspGraphsNg::jg_contour_plot(
+      grid_df      = grid,
+      x            = "sd",
+      y            = "mu",
+      z            = "log10_bf10",
+      x_label      = "Prior standard deviation",
+      y_label      = if (is_log) "exp(Prior mean)" else "Prior mean",
+      z_label      = "log\u2081\u2080(BF\u2081\u2080)",
+      levels       = if (show_contours) log10(breaks) else NULL,
+      show_heatmap = TRUE,
+      show_lines   = show_contours,
+      show_labels  = show_contours,
+      color_scheme = "redblue",
+      width        = 480L,
+      height       = 340L
+    )
     report$plot("robustnessPlot", "Bayes Factor Robustness Plot", spec_rob, width = 480L, height = 340L)
   }
 
