@@ -635,6 +635,8 @@ testthat::test_that("Layer 1.9: SummaryStatsBayesianZTest matches exact Normal-N
       alternative = "greater", priorMean = "0.1", priorSd = "0.5",
       defaultBf = TRUE, defaultBfType = "cohensD",
       priorPosteriorPlot = TRUE, bfRobustnessPlot = TRUE,
+      bfRobustnessPlotPriorMeanMin = 0.0, bfRobustnessPlotPriorMeanMax = 0.8,
+      bfRobustnessPlotPriorSdMin = 0.05, bfRobustnessPlotPriorSdMax = 0.9,
       bfRobustnessPlotPriorContour = TRUE,
       bfRobustnessPlotPriorContourValues = "1/10, 1/3, 1, 3, 10"
     )
@@ -644,6 +646,39 @@ testthat::test_that("Layer 1.9: SummaryStatsBayesianZTest matches exact Normal-N
   testthat::expect_equal(rz$bf, bf_gt, tolerance = 1e-10)
   testthat::expect_equal(rz$maxBf, max_bf, tolerance = 1e-10)
   testthat::expect_equal(rz$defBf, def_bf, tolerance = 1e-10)
+
+  # Wave 1 Vision regression: dashed BF contours + adaptive dark/light contrast & halo labels (0.477 vs 1)
+  rob_spec <- res_z$plot("robustnessPlot")$spec
+  rob_layers <- rob_spec$layer
+  line_lays <- Filter(function(l) is.list(l$mark) && identical(l$mark$type, "line"), rob_layers)
+  text_lays <- Filter(function(l) is.list(l$mark) && identical(l$mark$type, "text"), rob_layers)
+  testthat::expect_equal(length(line_lays), 2L)
+  for (ll in line_lays) {
+    testthat::expect_equal(as.numeric(ll$mark$strokeDash), c(5, 3))
+    testthat::expect_true(isTRUE(ll$mark$clip))
+  }
+  testthat::expect_equal(length(text_lays), 4L)
+  fg_cols <- vapply(Filter(function(l) is.null(l$mark$stroke), text_lays), function(l) l$mark$color, character(1L))
+  halo_cols <- vapply(Filter(function(l) !is.null(l$mark$stroke), text_lays), function(l) l$mark$stroke, character(1L))
+  testthat::expect_setequal(fg_cols, c("#111827", "#ffffff"))
+  testthat::expect_setequal(halo_cols, c("#ffffff", "#0f172a"))
+
+  # Correlation robustness plot uses "Stretched beta prior width κ" and κ labels
+  res_cor_k <- jaspNg::jasp_test_run(
+    jaspSummaryStatisticsNg::SummaryStatsCorrelationBayesianPairs,
+    data = NULL,
+    options = list(
+      n = 40L, method = "pearson", rObs = 0.42, alternative = "twoSided",
+      ci = TRUE, ciLevel = 0.95, priorWidth = 1.0,
+      bfRobustnessPlot = TRUE, bfRobustnessPlotAdditionalInfo = TRUE
+    )
+  )
+  .record_plots(res_cor_k)
+  cor_json <- jaspNg::jasp_to_json(res_cor_k$plot("bfRobustnessPlot")$spec)
+  testthat::expect_true(grepl("Stretched beta prior width \u03ba", cor_json, fixed = TRUE))
+  testthat::expect_false(grepl("Cauchy prior width r", cor_json, fixed = TRUE))
+  testthat::expect_true(grepl("(\u03ba = ", cor_json, fixed = TRUE))
+  testthat::expect_false(grepl("(r = ", cor_json, fixed = TRUE))
 
   # esAndCiLog with formula expressions + priorPosteriorPlot
   res_zlog <- jaspNg::jasp_test_run(

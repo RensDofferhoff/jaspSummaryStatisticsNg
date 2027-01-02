@@ -304,16 +304,17 @@ SummaryStatsCorrelationBayesianPairs <- jaspNg::jasp_analysis(
     rl <- .ss_cor_rob_line_step(cor_raw)
     if (!is.null(rl)) {
       spec_rob <- .ss_plot_bf_robustness(
-        rscale      = rl$kappaDomain,
-        bf10        = rl[[alt_r]],
-        user_rscale = opts$prior_width,
-        user_bf10   = bf10,
-        hypothesis  = alt_hyp,
-        bf_type     = opts$bayes_factor_type,
-        show_info   = opts$bf_robustness_plot_additional_info,
-        x_title     = "Stretched beta prior width",
-        width       = 480L,
-        height      = 320L
+        rscale       = rl$kappaDomain,
+        bf10         = rl[[alt_r]],
+        user_rscale  = opts$prior_width,
+        user_bf10    = bf10,
+        hypothesis   = alt_hyp,
+        bf_type      = opts$bayes_factor_type,
+        show_info    = opts$bf_robustness_plot_additional_info,
+        x_title      = "Stretched beta prior width \u03ba",
+        param_symbol = "\u03ba",
+        width        = 480L,
+        height       = 320L
       )
       report$plot("bfRobustnessPlot", "Bayes Factor Robustness Check", spec_rob, width = 480L, height = 320L)
     }

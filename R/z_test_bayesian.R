@@ -153,6 +153,171 @@ SummaryStatsBayesianZTestOptions <- jaspNg::jasp_options(
     grid
   }
 
+.ss_ztest_plot_robustness <- function(grid, is_log, contour_levels, width = 480L, height = 340L) {
+  y_label <- if (isTRUE(is_log)) "exp(Prior mean)" else "Prior mean"
+  z_label <- "log\u2081\u2080(BF\u2081\u2080)"
+
+  base_spec <- jaspGraphsNg::jg_contour_plot(
+    grid_df      = grid,
+    x            = "sd",
+    y            = "mu",
+    z            = "log10_bf10",
+    x_label      = "Prior standard deviation",
+    y_label      = y_label,
+    z_label      = z_label,
+    levels       = NULL,
+    show_heatmap = TRUE,
+    show_lines   = FALSE,
+    show_labels  = FALSE,
+    color_scheme = "redblue",
+    width        = width,
+    height       = height
+  )
+
+  zv <- as.numeric(grid$log10_bf10)
+  ok <- is.finite(zv)
+  eff_levels <- as.numeric(contour_levels)
+  eff_levels <- eff_levels[is.finite(eff_levels)]
+  ux <- sort(unique(as.numeric(grid$sd)))
+  uy <- sort(unique(as.numeric(grid$mu)))
+
+  if (length(eff_levels) == 0L || length(ux) < 2L || length(uy) < 2L ||
+      !any(ok) || max(zv[ok]) <= min(zv[ok])) {
+    return(base_spec)
+  }
+
+  z_min <- min(zv[ok])
+  z_max <- max(zv[ok])
+  z_span <- z_max - z_min
+  z_mat <- matrix(NA_real_, nrow = length(ux), ncol = length(uy))
+  ix <- match(as.numeric(grid$sd), ux)
+  iy <- match(as.numeric(grid$mu), uy)
+  for (k in seq_len(nrow(grid))) {
+    z_mat[ix[k], iy[k]] <- zv[k]
+  }
+
+  cl <- local({
+    grDevices::pdf(NULL)
+    on.exit(grDevices::dev.off(), add = TRUE)
+    grDevices::contourLines(x = ux, y = uy, z = z_mat, levels = eff_levels)
+  })
+  if (length(cl) == 0L) return(base_spec)
+
+  x_span <- max(max(ux) - min(ux), 1e-12)
+  y_span <- max(max(uy) - min(uy), 1e-12)
+  line_parts <- vector("list", length(cl))
+  best_lbl <- list()
+  best_len <- numeric(0)
+
+  for (k in seq_along(cl)) {
+    ck <- cl[[k]]
+    cx <- as.numeric(ck$x)
+    cy <- as.numeric(ck$y)
+    lv <- as.numeric(ck$level)[1L]
+    lv_txt <- sprintf("%.3g", lv)
+    line_parts[[k]] <- data.frame(
+      path_id = rep(paste0("c", k), length(cx)),
+      order   = seq_along(cx),
+      x       = cx,
+      y       = cy,
+      level   = rep(lv, length(cx)),
+      label   = rep(lv_txt, length(cx)),
+      stringsAsFactors = FALSE
+    )
+    if (length(cx) >= 2L) {
+      arc_len <- sum(sqrt(((diff(cx) / x_span)^2) + ((diff(cy) / y_span)^2)))
+      prev <- if (lv_txt %in% names(best_len)) best_len[[lv_txt]] else -1.0
+      if (arc_len > prev) {
+        best_len[[lv_txt]] <- arc_len
+        mid_i <- max(1L, as.integer(ceiling(length(cx) / 2L)))
+        best_lbl[[lv_txt]] <- data.frame(
+          x = cx[mid_i], y = cy[mid_i], level = lv, label = lv_txt,
+          stringsAsFactors = FALSE
+        )
+      }
+    }
+  }
+
+  line_df <- do.call(rbind, line_parts)
+  lbl_df  <- if (length(best_lbl) > 0L) do.call(rbind, unname(best_lbl)) else NULL
+
+  is_light_bg <- function(lv_vec) {
+    t_v <- if (z_span > 0.0) (lv_vec - z_min) / z_span else rep(0.5, length(lv_vec))
+    (t_v >= 0.22) & (t_v <= 0.78)
+  }
+
+  x_scale <- base_spec$encoding$x$scale
+  y_scale <- base_spec$encoding$y$scale
+  x_enc_c <- jaspGraphsNg::vl_q("x", title = "Prior standard deviation", scale = x_scale)
+  y_enc_c <- jaspGraphsNg::vl_q("y", title = y_label, scale = y_scale)
+
+  base_layer <- base_spec
+  base_layer$width <- NULL
+  base_layer$height <- NULL
+  layers <- list(base_layer)
+
+  line_light <- is_light_bg(line_df$level)
+  for (cfg in list(
+    list(mask = line_light,  col = "#111827", op = 0.80),
+    list(mask = !line_light, col = "#ffffff", op = 0.88)
+  )) {
+    if (any(cfg$mask)) {
+      layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(line_df[cfg$mask, , drop = FALSE]) |>
+        jaspGraphsNg::vl_mark_line(
+          strokeWidth = 1.3,
+          strokeDash  = c(5, 3),
+          opacity     = cfg$op,
+          color       = cfg$col,
+          clip        = TRUE
+        ) |>
+        jaspGraphsNg::vl_encode(
+          x       = x_enc_c,
+          y       = y_enc_c,
+          detail  = jaspGraphsNg::vl_n("path_id"),
+          order   = jaspGraphsNg::vl_q("order"),
+          tooltip = list(jaspGraphsNg::vl_tooltip("level:Q", format = ".4g", title = z_label))
+        )
+    }
+  }
+
+  if (!is.null(lbl_df) && nrow(lbl_df) > 0L) {
+    lbl_light <- is_light_bg(lbl_df$level)
+    for (cfg in list(
+      list(mask = lbl_light,  fg = "#111827", halo = "#ffffff", hop = 0.92),
+      list(mask = !lbl_light, fg = "#ffffff", halo = "#0f172a", hop = 0.85)
+    )) {
+      if (any(cfg$mask)) {
+        sub_l <- lbl_df[cfg$mask, , drop = FALSE]
+        layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(sub_l) |>
+          jaspGraphsNg::vl_mark_text(
+            fontSize   = 9.5,
+            fontWeight = "bold",
+            color      = cfg$halo,
+            stroke     = cfg$halo,
+            strokeWidth = 3.0,
+            strokeJoin = "round",
+            opacity    = cfg$hop,
+            dy         = -4,
+            clip       = TRUE
+          ) |>
+          jaspGraphsNg::vl_encode(x = x_enc_c, y = y_enc_c, text = jaspGraphsNg::vl_text("label"))
+        layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(sub_l) |>
+          jaspGraphsNg::vl_mark_text(
+            fontSize   = 9.5,
+            fontWeight = "bold",
+            color      = cfg$fg,
+            dy         = -4,
+            clip       = TRUE
+          ) |>
+          jaspGraphsNg::vl_encode(x = x_enc_c, y = y_enc_c, text = jaspGraphsNg::vl_text("label"))
+      }
+    }
+  }
+
+  jaspGraphsNg::vl_layer(layers) |>
+    jaspGraphsNg::vl_properties(width = as.integer(width), height = as.integer(height))
+}
+
 #' Bayesian Z-Test from effect size and SE / CI / (SD, N).
 #' @export
 SummaryStatsBayesianZTest <- jaspNg::jasp_analysis(
@@ -304,21 +469,12 @@ SummaryStatsBayesianZTest <- jaspNg::jasp_analysis(
     mu_rng <- sort(c(opts$bf_robustness_plot_prior_mean_min, opts$bf_robustness_plot_prior_mean_max))
     sd_rng <- sort(c(opts$bf_robustness_plot_prior_sd_min, opts$bf_robustness_plot_prior_sd_max))
     grid   <- .ss_ztest_rob_grid_step(es, se, opts$alternative, mu_rng[1L], mu_rng[2L], sd_rng[1L], sd_rng[2L], bf_lo, bf_hi)
-    spec_rob <- jaspGraphsNg::jg_contour_plot(
-      grid_df      = grid,
-      x            = "sd",
-      y            = "mu",
-      z            = "log10_bf10",
-      x_label      = "Prior standard deviation",
-      y_label      = if (is_log) "exp(Prior mean)" else "Prior mean",
-      z_label      = "log\u2081\u2080(BF\u2081\u2080)",
-      levels       = if (show_contours) log10(breaks) else NULL,
-      show_heatmap = TRUE,
-      show_lines   = show_contours,
-      show_labels  = show_contours,
-      color_scheme = "redblue",
-      width        = 480L,
-      height       = 340L
+    spec_rob <- .ss_ztest_plot_robustness(
+      grid           = grid,
+      is_log         = is_log,
+      contour_levels = log10(breaks),
+      width          = 480L,
+      height         = 340L
     )
     report$plot("robustnessPlot", "Bayes Factor Robustness Plot", spec_rob, width = 480L, height = 340L)
   }

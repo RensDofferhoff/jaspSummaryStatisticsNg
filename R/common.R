@@ -121,14 +121,36 @@
   )
 }
 
-.ss_override_x_title <- function(spec, new_title) {
-  if (is.null(new_title) || !nzchar(new_title)) return(spec)
-  lbl <- as.character(new_title)[1L]
+.ss_override_x_title <- function(spec, new_title, param_symbol = NULL) {
+  if ((is.null(new_title) || !nzchar(new_title)) && (is.null(param_symbol) || !nzchar(param_symbol))) {
+    return(spec)
+  }
+  lbl <- if (!is.null(new_title) && nzchar(new_title)) as.character(new_title)[1L] else NULL
+  sym <- if (!is.null(param_symbol) && nzchar(param_symbol)) as.character(param_symbol)[1L] else NULL
   walk <- function(node) {
     if (!is.list(node)) return(node)
-    if (is.list(node$encoding) && is.list(node$encoding$x) &&
-        identical(node$encoding$x$field, "rscale") && !is.null(node$encoding$x$title)) {
-      node$encoding$x$title <- lbl
+    if (is.list(node$encoding)) {
+      if (!is.null(lbl) && is.list(node$encoding$x) &&
+          identical(node$encoding$x$field, "rscale") && !is.null(node$encoding$x$title)) {
+        node$encoding$x$title <- lbl
+      }
+      if (!is.null(sym) && is.list(node$encoding$tooltip)) {
+        node$encoding$tooltip <- lapply(node$encoding$tooltip, function(tt) {
+          if (is.list(tt) && identical(tt$field, "rscale") && identical(tt$title, "r")) {
+            tt$title <- sym
+          }
+          tt
+        })
+      }
+    }
+    if (!is.null(sym) && is.list(node$data) && is.data.frame(node$data$values)) {
+      df_v <- node$data$values
+      for (cn in intersect(c("line", "label"), names(df_v))) {
+        if (is.character(df_v[[cn]])) {
+          df_v[[cn]] <- gsub("(r = ", paste0("(", sym, " = "), df_v[[cn]], fixed = TRUE)
+        }
+      }
+      node$data$values <- df_v
     }
     for (k in c("layer", "vconcat", "hconcat")) {
       if (is.list(node[[k]])) node[[k]] <- lapply(node[[k]], walk)
@@ -148,6 +170,7 @@
                                    bf_type = "BF10",
                                    show_info = TRUE,
                                    x_title = NULL,
+                                   param_symbol = NULL,
                                    width = 480L,
                                    height = 320L) {
   r_arr  <- as.numeric(rscale)
@@ -174,7 +197,7 @@
     width               = as.integer(width),
     height              = as.integer(height)
   )
-  .ss_override_x_title(spec, x_title)
+  .ss_override_x_title(spec, x_title, param_symbol = param_symbol)
 }
 
 .ss_plot_curve_or_spike <- function(x = NULL,
